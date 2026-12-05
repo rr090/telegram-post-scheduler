@@ -1,0 +1,18 @@
+{
+  "timezone": "Europe/Moscow",
+  "days_mapping": {
+    "monday": ["#пн", "#понедельник"],
+    "tuesday": ["#вт", "#вторник"],
+    "wednesday": ["#ср", "#среда"],
+    "thursday": ["#чт", "#четверг"],
+    "friday": ["#пт", "#пятница"],
+    "saturday": ["#сб", "#суббота"],
+    "sunday": ["#вс", "#воскресенье"]
+  },
+  "order_mapping": {
+    "1": ["#1"],
+    "2": ["#2"],
+    "3": ["#3"]
+  },
+  "cleanup_tags": true
+}
