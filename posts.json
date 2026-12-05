@@ -19,10 +19,22 @@
       "target_message_id": 255
     },
     "17": {
-      "hash": "6f93358b4c85ada9e48326cfd441127b",
+      "hash": "b83f4b5df12c68850c671edd6ec7aafa",
       "week": 49,
-      "published_at": "2026-12-05T14:25:16.976956+03:00",
-      "target_message_id": 256
+      "published_at": "2026-12-05T14:35:25.576631+03:00",
+      "target_message_id": 262
+    },
+    "23": {
+      "hash": "117b99f0a62f081cefef698d2c902d67",
+      "week": 49,
+      "published_at": "2026-12-05T14:35:25.576631+03:00",
+      "target_message_id": 257
+    },
+    "25": {
+      "hash": "d08fffdae756ab982b1744392ad34a4c",
+      "week": 49,
+      "published_at": "2026-12-05T14:35:25.576631+03:00",
+      "target_message_id": 259
     }
   },
   "history": [
@@ -53,7 +65,49 @@
       "week": 49,
       "time": "13:00",
       "published_at": "2026-12-05T14:25:16.976956+03:00"
+    },
+    {
+      "post_id": "23",
+      "day": "saturday",
+      "week": 49,
+      "time": "05:30",
+      "published_at": "2026-12-05T14:35:25.576631+03:00"
+    },
+    {
+      "post_id": "25",
+      "day": "saturday",
+      "week": 49,
+      "time": "09:00",
+      "published_at": "2026-12-05T14:35:25.576631+03:00"
+    },
+    {
+      "post_id": "25",
+      "day": "saturday",
+      "week": 49,
+      "time": "09:00",
+      "published_at": "2026-12-05T14:35:25.576631+03:00"
+    },
+    {
+      "post_id": "17",
+      "day": "saturday",
+      "week": 49,
+      "time": "13:00",
+      "published_at": "2026-12-05T14:35:25.576631+03:00"
+    },
+    {
+      "post_id": "17",
+      "day": "saturday",
+      "week": 49,
+      "time": "13:00",
+      "published_at": "2026-12-05T14:35:25.576631+03:00"
+    },
+    {
+      "post_id": "17",
+      "day": "saturday",
+      "week": 49,
+      "time": "13:00",
+      "published_at": "2026-12-05T14:35:25.576631+03:00"
     }
   ],
-  "last_update_id": 712260050
+  "last_update_id": 712260062
 }
