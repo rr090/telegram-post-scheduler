@@ -2,7 +2,7 @@ name: Scheduled Telegram Posts
 
 on:
   schedule:
-    - cron: "0 6,18 * * *"
+    - cron: "0 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -33,9 +33,18 @@ jobs:
       run: python main.py
 
     - name: Commit changes
+      if: always()
       run: |
         git config --local user.email "action@github.com"
         git config --local user.name "GitHub Action"
-        git add posts.json
-        git diff --staged --quiet || git commit -m "Update posts state"
-        git push
+        if [ -f posts.json ]; then
+          git add posts.json
+          if git diff --staged --quiet; then
+            echo "No changes to commit"
+          else
+            git commit -m "Update posts state"
+            git push
+          fi
+        else
+          echo "posts.json not found, nothing to commit"
+        fi
