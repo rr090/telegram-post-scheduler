@@ -1,59 +1,5 @@
-import os
-import json
-import re
-import hashlib
-from datetime import datetime, timedelta
-from telegram import Bot
-from telegram.constants import ParseMode
-
-def extract_time(text):
-    match = re.search(r"#(\d{1,2}:\d{2})", text)
-    if match:
-        return match.group(1)
-    return None
-
-def extract_order(text, order_mapping):
-    for order_num, tags in order_mapping.items():
-        for tag in tags:
-            if tag in text.lower():
-                return int(order_num)
-    return 1
-
-def clean_text(text, config):
-    if not config.get("cleanup_tags", True):
-        return text
-    clean = text
-    for day, tags in config["days_mapping"].items():
-        for tag in tags:
-            clean = re.sub(re.escape(tag), "", clean, flags=re.IGNORECASE)
-    clean = re.sub(r"#\d{1,2}:\d{2}", "", clean)
-    for order_num, tags in config["order_mapping"].items():
-        for tag in tags:
-            clean = re.sub(re.escape(tag), "", clean, flags=re.IGNORECASE)
-    clean = re.sub(r"\s+", " ", clean).strip()
-    clean = re.sub(r"\n\s*\n", "\n\n", clean)
-    return clean
-
-def get_text_hash(text):
-    return hashlib.md5(text.encode("utf-8")).hexdigest()
-
 async def main():
-    bot_token = os.environ.get("TELEGRAM_BOT_TOKEN")
-    source_channel_id = int(os.environ.get("SOURCE_CHANNEL_ID"))
-    target_channel_id = int(os.environ.get("TARGET_CHANNEL_ID"))
-
-    if not bot_token or not source_channel_id or not target_channel_id:
-        print("Ошибка: не найдены необходимые переменные окружения")
-        return
-
-    with open("config.json", "r", encoding="utf-8") as f:
-        config = json.load(f)
-
-    if os.path.exists("posts.json"):
-        with open("posts.json", "r", encoding="utf-8") as f:
-            state = json.load(f)
-    else:
-        state = {"published_posts": {}, "history": []}
+    # ... (проверка переменных окружения и загрузка config/state — без изменений)
 
     bot = Bot(token=bot_token)
     
@@ -65,38 +11,62 @@ async def main():
 
     day_tags = config["days_mapping"].get(today, [])
     
-    updates = await bot.get_updates(timeout=30)
+    # 1. Управляем offset: берём последний обработанный update_id из state
+    last_update_id = state.get("last_update_id", 0)
+    offset = last_update_id + 1 if last_update_id else None
+
+    # 2. Явно запрашиваем только посты канала и их редактирования
+    updates = await bot.get_updates(
+        offset=offset,
+        timeout=30,
+        allowed_updates=["channel_post", "edited_channel_post"]
+    )
     
     today_posts = []
+    max_update_id = last_update_id  # чтобы сохранить прогресс
+
     for update in updates:
-        msg = update.message or update.edited_message
-        if msg and msg.chat_id == source_channel_id:
-            text = msg.text or msg.caption or ""
-            message_id = msg.message_id
+        # 3. Для каналов используем channel_post и edited_channel_post
+        msg = update.channel_post or update.edited_channel_post
+        if not msg:
+            continue
+        if msg.chat_id != source_channel_id:
+            continue
 
-            has_day_tag = any(tag in text.lower() for tag in day_tags)
-            if not has_day_tag:
-                continue
+        # Обновляем максимальный update_id, чтобы подтвердить обработку
+        if update.update_id > max_update_id:
+            max_update_id = update.update_id
 
-            post_time = extract_time(text)
-            if not post_time:
-                continue
+        text = msg.text or msg.caption or ""
+        message_id = msg.message_id
 
-            order = extract_order(text, config["order_mapping"])
-            text_hash = get_text_hash(text)
-            
-            photo_id = None
-            if msg.photo:
-                photo_id = msg.photo[-1].file_id
+        has_day_tag = any(tag in text.lower() for tag in day_tags)
+        if not has_day_tag:
+            continue
 
-            today_posts.append({
-                "id": message_id,
-                "text": text,
-                "time": post_time,
-                "order": order,
-                "hash": text_hash,
-                "photo": photo_id
-            })
+        post_time = extract_time(text)
+        if not post_time:
+            continue
+
+        order = extract_order(text, config["order_mapping"])
+        text_hash = get_text_hash(text)
+        
+        photo_id = None
+        if msg.photo:
+            photo_id = msg.photo[-1].file_id
+
+        today_posts.append({
+            "id": message_id,
+            "text": text,
+            "time": post_time,
+            "order": order,
+            "hash": text_hash,
+            "photo": photo_id
+        })
+
+    # Сохраняем offset, чтобы в следующий раз не запрашивать эти же обновления
+    if max_update_id > last_update_id:
+        state["last_update_id"] = max_update_id
 
     today_posts.sort(key=lambda x: (x["time"], x["order"]))
 
@@ -106,21 +76,23 @@ async def main():
         
         if post_id in state["published_posts"]:
             saved = state["published_posts"][post_id]
-            if saved.get("week") == current_week and saved.get("hash") == post["hash"]:
+            # 4. Разрешаем перепубликацию, если хэш изменился (пост отредактирован),
+            #    даже если неделя та же. Если хэш тот же — пропускаем.
+            if saved.get("hash") == post["hash"]:
                 continue
 
         clean_text_result = clean_text(post["text"], config)
         
         try:
             if post["photo"]:
-                msg = await bot.send_photo(
+                sent_msg = await bot.send_photo(
                     chat_id=target_channel_id,
                     photo=post["photo"],
                     caption=clean_text_result,
                     parse_mode=ParseMode.HTML
                 )
             else:
-                msg = await bot.send_message(
+                sent_msg = await bot.send_message(
                     chat_id=target_channel_id,
                     text=clean_text_result,
                     parse_mode=ParseMode.HTML
@@ -130,7 +102,7 @@ async def main():
                 "hash": post["hash"],
                 "week": current_week,
                 "published_at": now.isoformat(),
-                "target_message_id": msg.message_id
+                "target_message_id": sent_msg.message_id
             }
             state["history"].append({
                 "post_id": post_id,
@@ -149,9 +121,6 @@ async def main():
     if published_count == 0:
         print(f"No new posts to publish for {today}")
 
+    # Сохраняем state (теперь с last_update_id)
     with open("posts.json", "w", encoding="utf-8") as f:
         json.dump(state, f, ensure_ascii=False, indent=2)
-
-if __name__ == "__main__":
-    import asyncio
-    asyncio.run(main())
