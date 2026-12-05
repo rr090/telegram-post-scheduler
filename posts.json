@@ -37,10 +37,10 @@
       "target_message_id": 266
     },
     "26": {
-      "hash": "4d8267396f00d0b747a114aaaf86f31d",
+      "hash": "e20494a2c994b1f43e3e772844334555",
       "week": 49,
-      "published_at": "2026-12-05T17:46:03.157981+03:00",
-      "target_message_id": 264
+      "published_at": "2026-12-05T19:40:34.745129+03:00",
+      "target_message_id": 270
     }
   },
   "history": [
@@ -141,20 +141,15 @@
       "week": 49,
       "time": "13:00",
       "published_at": "2026-12-05T18:37:31.087714+03:00"
-    }
-  ],
-  "last_update_id": 712260084,
-  "pending_posts": {
-    "26": {
-      "id": "26",
-      "text": "#сб #17:30 \nСегодня молюсь о  всех, кто работает. \n\nСвои имена отправляйте в сообщения каналу.",
-      "time": "17:30",
-      "order": 1,
-      "hash": "e20494a2c994b1f43e3e772844334555",
-      "photo": null,
+    },
+    {
+      "post_id": "26",
       "day": "saturday",
       "week": 49,
-      "scheduled_at": "2026-12-05T18:37:31.087714+03:00"
+      "time": "17:30",
+      "published_at": "2026-12-05T19:40:34.745129+03:00"
     }
-  }
+  ],
+  "last_update_id": 712260085,
+  "pending_posts": {}
 }
