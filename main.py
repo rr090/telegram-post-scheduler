@@ -1,25 +1,10 @@
 import os
 import json
 import re
-import requests
 import hashlib
 from datetime import datetime, timedelta
-
-def get_chat_history(bot_token, chat_id, limit=100):
-    url = f"https://api.telegram.org/bot{bot_token}/getChatHistory"
-    params = {
-        "chat_id": chat_id,
-        "limit": limit
-    }
-    try:
-        response = requests.get(url, params=params, timeout=30)
-        if response.status_code == 200:
-            data = response.json()
-            if data.get("ok"):
-                return data.get("result", {}).get("messages", [])
-    except Exception as e:
-        print(f"Ошибка при получении истории: {e}")
-    return []
+from telegram import Bot
+from telegram.constants import ParseMode
 
 def extract_time(text):
     match = re.search(r"#(\d{1,2}:\d{2})", text)
@@ -52,7 +37,7 @@ def clean_text(text, config):
 def get_text_hash(text):
     return hashlib.md5(text.encode("utf-8")).hexdigest()
 
-def main():
+async def main():
     bot_token = os.environ.get("TELEGRAM_BOT_TOKEN")
     source_channel_id = int(os.environ.get("SOURCE_CHANNEL_ID"))
     target_channel_id = int(os.environ.get("TARGET_CHANNEL_ID"))
@@ -70,6 +55,8 @@ def main():
     else:
         state = {"published_posts": {}, "history": []}
 
+    bot = Bot(token=bot_token)
+    
     now = datetime.utcnow() + timedelta(hours=3)
     today = now.strftime("%A").lower()
     current_week = now.isocalendar()[1]
@@ -78,35 +65,38 @@ def main():
 
     day_tags = config["days_mapping"].get(today, [])
     
-    messages = get_chat_history(bot_token, source_channel_id, limit=100)
+    updates = await bot.get_updates(timeout=30)
     
     today_posts = []
-    for msg in messages:
-        if msg.get("chat", {}).get("id") != source_channel_id:
-            continue
+    for update in updates:
+        msg = update.message or update.edited_message
+        if msg and msg.chat_id == source_channel_id:
+            text = msg.text or msg.caption or ""
+            message_id = msg.message_id
+
+            has_day_tag = any(tag in text.lower() for tag in day_tags)
+            if not has_day_tag:
+                continue
+
+            post_time = extract_time(text)
+            if not post_time:
+                continue
+
+            order = extract_order(text, config["order_mapping"])
+            text_hash = get_text_hash(text)
             
-        text = msg.get("text", "") or msg.get("caption", "")
-        message_id = msg.get("message_id")
+            photo_id = None
+            if msg.photo:
+                photo_id = msg.photo[-1].file_id
 
-        has_day_tag = any(tag in text.lower() for tag in day_tags)
-        if not has_day_tag:
-            continue
-
-        post_time = extract_time(text)
-        if not post_time:
-            continue
-
-        order = extract_order(text, config["order_mapping"])
-        text_hash = get_text_hash(text)
-
-        today_posts.append({
-            "id": message_id,
-            "text": text,
-            "time": post_time,
-            "order": order,
-            "hash": text_hash,
-            "photo": msg.get("photo", [{}])[-1].get("file_id") if msg.get("photo") else None
-        })
+            today_posts.append({
+                "id": message_id,
+                "text": text,
+                "time": post_time,
+                "order": order,
+                "hash": text_hash,
+                "photo": photo_id
+            })
 
     today_posts.sort(key=lambda x: (x["time"], x["order"]))
 
@@ -122,42 +112,36 @@ def main():
         clean_text_result = clean_text(post["text"], config)
         
         try:
-            url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
             if post["photo"]:
-                url = f"https://api.telegram.org/bot{bot_token}/sendPhoto"
-                data = {
-                    "chat_id": target_channel_id,
-                    "photo": post["photo"],
-                    "caption": clean_text_result
-                }
+                msg = await bot.send_photo(
+                    chat_id=target_channel_id,
+                    photo=post["photo"],
+                    caption=clean_text_result,
+                    parse_mode=ParseMode.HTML
+                )
             else:
-                data = {
-                    "chat_id": target_channel_id,
-                    "text": clean_text_result
-                }
-            
-            response = requests.post(url, data=data, timeout=30)
-            if response.status_code == 200:
-                result = response.json()
-                if result.get("ok"):
-                    msg_id = result.get("result", {}).get("message_id")
-                    
-                    state["published_posts"][post_id] = {
-                        "hash": post["hash"],
-                        "week": current_week,
-                        "published_at": now.isoformat(),
-                        "target_message_id": msg_id
-                    }
-                    state["history"].append({
-                        "post_id": post_id,
-                        "day": today,
-                        "week": current_week,
-                        "time": post["time"],
-                        "published_at": now.isoformat()
-                    })
-                    
-                    published_count += 1
-                    print(f"Published post {post_id} for {today} at {post['time']}")
+                msg = await bot.send_message(
+                    chat_id=target_channel_id,
+                    text=clean_text_result,
+                    parse_mode=ParseMode.HTML
+                )
+
+            state["published_posts"][post_id] = {
+                "hash": post["hash"],
+                "week": current_week,
+                "published_at": now.isoformat(),
+                "target_message_id": msg.message_id
+            }
+            state["history"].append({
+                "post_id": post_id,
+                "day": today,
+                "week": current_week,
+                "time": post["time"],
+                "published_at": now.isoformat()
+            })
+
+            published_count += 1
+            print(f"Published post {post_id} for {today} at {post['time']}")
 
         except Exception as e:
             print(f"Error publishing post {post_id}: {e}")
@@ -169,4 +153,5 @@ def main():
         json.dump(state, f, ensure_ascii=False, indent=2)
 
 if __name__ == "__main__":
-    main()
+    import asyncio
+    asyncio.run(main())
